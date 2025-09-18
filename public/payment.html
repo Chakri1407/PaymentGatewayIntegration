@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Complete Payment Integration</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f8f9fa;
+        }
+        .section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            background: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 16px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #6c757d; cursor: not-allowed; }
+        .btn-success { background: #28a745; }
+        .btn-success:hover { background: #1e7e34; }
+        .hidden { display: none; }
+        .message {
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 4px;
+            font-weight: 500;
+        }
+        .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .info { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        h1 { color: #333; text-align: center; }
+        h2 { color: #495057; border-bottom: 2px solid #007bff; padding-bottom: 8px; }
+        .payment-item {
+            background: #f8f9fa;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+        }
+    </style>
+</head>
+<body>
+    <h1>Complete Payment Integration Demo</h1>
+    
+    <!-- Authentication Section -->
+    <div class="section">
+        <h2>Authentication</h2>
+        
+        <div id="loginSection">
+            <h3>Login</h3>
+            <div class="form-group">
+                <label for="email">Email:</label>
+                <input type="email" id="email" value="test@example.com">
+            </div>
+            <div class="form-group">
+                <label for="password">Password:</label>
+                <input type="password" id="password" value="Password123">
+            </div>
+            <button id="loginBtn">Login</button>
+            <button id="showRegisterBtn">Register Instead</button>
+        </div>
+
+        <div id="registerSection" class="hidden">
+            <h3>Register</h3>
+            <div class="form-group">
+                <label for="regName">Name:</label>
+                <input type="text" id="regName" value="Test User">
+            </div>
+            <div class="form-group">
+                <label for="regEmail">Email:</label>
+                <input type="email" id="regEmail" value="test@example.com">
+            </div>
+            <div class="form-group">
+                <label for="regPassword">Password:</label>
+                <input type="password" id="regPassword" value="Password123">
+            </div>
+            <button id="registerBtn">Register</button>
+            <button id="showLoginBtn">Login Instead</button>
+        </div>
+
+        <div id="userSection" class="hidden">
+            <h3>Welcome, <span id="userName"></span>!</h3>
+            <button id="logoutBtn">Logout</button>
+        </div>
+    </div>
+
+    <!-- Payment Section -->
+    <div class="section hidden" id="paymentSection">
+        <h2>Make Payment</h2>
+        <div class="form-group">
+            <label for="amount">Amount (INR):</label>
+            <input type="number" id="amount" value="100" min="1" step="0.01">
+        </div>
+        <div class="form-group">
+            <label for="description">Description:</label>
+            <input type="text" id="description" value="Test Payment">
+        </div>
+        <div class="form-group">
+            <label for="customerName">Customer Name:</label>
+            <input type="text" id="customerName" value="Test Customer">
+        </div>
+        <div class="form-group">
+            <label for="customerEmail">Customer Email:</label>
+            <input type="email" id="customerEmail" value="customer@example.com">
+        </div>
+        <button id="payBtn" class="btn-success">Pay with Razorpay</button>
+        <button id="historyBtn">Load Payment History</button>
+        <button id="statsBtn">Load Statistics</button>
+    </div>
+
+    <!-- Payment History Section -->
+    <div class="section hidden" id="historySection">
+        <h2>Payment History</h2>
+        <div id="historyList"></div>
+    </div>
+
+    <!-- Payment Stats Section -->
+    <div class="section hidden" id="statsSection">
+        <h2>Payment Statistics</h2>
+        <div id="statsList"></div>
+    </div>
+
+    <!-- Messages -->
+    <div id="messages"></div>
+
+    <script>
+        // Configuration
+        const API_BASE = 'http://localhost:3000/api';
+        let authToken = localStorage.getItem('authToken');
+        let currentUser = null;
+
+        // DOM Elements
+        const elements = {
+            loginSection: document.getElementById('loginSection'),
+            registerSection: document.getElementById('registerSection'),
+            userSection: document.getElementById('userSection'),
+            paymentSection: document.getElementById('paymentSection'),
+            historySection: document.getElementById('historySection'),
+            statsSection: document.getElementById('statsSection'),
+            messages: document.getElementById('messages')
+        };
+
+        // Event Listeners
+        document.getElementById('showRegisterBtn').addEventListener('click', showRegister);
+        document.getElementById('showLoginBtn').addEventListener('click', showLogin);
+        document.getElementById('loginBtn').addEventListener('click', login);
+        document.getElementById('registerBtn').addEventListener('click', register);
+        document.getElementById('logoutBtn').addEventListener('click', logout);
+        document.getElementById('payBtn').addEventListener('click', initiatePayment);
+        document.getElementById('historyBtn').addEventListener('click', loadHistory);
+        document.getElementById('statsBtn').addEventListener('click', loadStats);
+
+        // Utility Functions
+        function showMessage(message, type = 'info') {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            messageDiv.textContent = message;
+            elements.messages.appendChild(messageDiv);
+            setTimeout(() => messageDiv.remove(), 5000);
+        }
+
+        function showLogin() {
+            elements.loginSection.classList.remove('hidden');
+            elements.registerSection.classList.add('hidden');
+        }
+
+        function showRegister() {
+            elements.loginSection.classList.add('hidden');
+            elements.registerSection.classList.remove('hidden');
+        }
+
+        function showAuthenticated() {
+            elements.loginSection.classList.add('hidden');
+            elements.registerSection.classList.add('hidden');
+            elements.userSection.classList.remove('hidden');
+            elements.paymentSection.classList.remove('hidden');
+        }
+
+        function showUnauthenticated() {
+            elements.userSection.classList.add('hidden');
+            elements.paymentSection.classList.add('hidden');
+            elements.historySection.classList.add('hidden');
+            elements.statsSection.classList.add('hidden');
+            showLogin();
+        }
+
+        // Authentication Functions
+        async function register() {
+            const name = document.getElementById('regName').value;
+            const email = document.getElementById('regEmail').value;
+            const password = document.getElementById('regPassword').value;
+
+            if (!name || !email || !password) {
+                showMessage('Please fill all fields', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email, password })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    authToken = data.data.token;
+                    currentUser = data.data.user;
+                    localStorage.setItem('authToken', authToken);
+                    
+                    showMessage('Registration successful!', 'success');
+                    document.getElementById('userName').textContent = currentUser.name;
+                    showAuthenticated();
+                } else {
+                    showMessage('Registration failed: ' + data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Registration error: ' + error.message, 'error');
+            }
+        }
+
+        async function login() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            if (!email || !password) {
+                showMessage('Please fill all fields', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    authToken = data.data.token;
+                    currentUser = data.data.user;
+                    localStorage.setItem('authToken', authToken);
+                    
+                    showMessage('Login successful!', 'success');
+                    document.getElementById('userName').textContent = currentUser.name;
+                    showAuthenticated();
+                } else {
+                    showMessage('Login failed: ' + data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Login error: ' + error.message, 'error');
+            }
+        }
+
+        function logout() {
+            authToken = null;
+            currentUser = null;
+            localStorage.removeItem('authToken');
+            showUnauthenticated();
+            showMessage('Logged out successfully', 'success');
+        }
+
+        // Payment Functions
+        async function initiatePayment() {
+            const amount = parseFloat(document.getElementById('amount').value);
+            const description = document.getElementById('description').value;
+            const customerName = document.getElementById('customerName').value;
+            const customerEmail = document.getElementById('customerEmail').value;
+
+            if (!amount || amount <= 0) {
+                showMessage('Please enter a valid amount', 'error');
+                return;
+            }
+
+            const payBtn = document.getElementById('payBtn');
+            payBtn.disabled = true;
+            payBtn.textContent = 'Creating Order...';
+
+            try {
+                const response = await fetch(`${API_BASE}/payments/create-order`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        amount,
+                        currency: 'INR',
+                        description,
+                        metadata: { customerName, customerEmail }
+                    })
+                });
+
+                const orderData = await response.json();
+
+                if (!orderData.success) {
+                    throw new Error(orderData.message);
+                }
+
+                showMessage('Order created! Opening Razorpay checkout...', 'success');
+
+                const options = {
+                    key: orderData.data.key,
+                    amount: orderData.data.amount * 100,
+                    currency: orderData.data.currency,
+                    order_id: orderData.data.razorpayOrderId,
+                    name: 'Payment Demo App',
+                    description: orderData.data.description,
+                    handler: async function(response) {
+                        await verifyPayment(response);
+                    },
+                    prefill: {
+                        name: customerName,
+                        email: customerEmail
+                    },
+                    theme: { color: '#007bff' },
+                    modal: {
+                        ondismiss: function() {
+                            payBtn.disabled = false;
+                            payBtn.textContent = 'Pay with Razorpay';
+                            showMessage('Payment cancelled', 'info');
+                        }
+                    }
+                };
+
+                const rzp = new Razorpay(options);
+                rzp.open();
+
+            } catch (error) {
+                showMessage('Payment initialization failed: ' + error.message, 'error');
+                payBtn.disabled = false;
+                payBtn.textContent = 'Pay with Razorpay';
+            }
+        }
+
+        async function verifyPayment(paymentResponse) {
+            const payBtn = document.getElementById('payBtn');
+            payBtn.textContent = 'Verifying...';
+
+            try {
+                const response = await fetch(`${API_BASE}/payments/verify`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        razorpay_order_id: paymentResponse.razorpay_order_id,
+                        razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                        razorpay_signature: paymentResponse.razorpay_signature
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    showMessage('Payment successful! Order ID: ' + result.data.orderId, 'success');
+                } else {
+                    showMessage('Payment verification failed: ' + result.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Payment verification error: ' + error.message, 'error');
+            } finally {
+                payBtn.disabled = false;
+                payBtn.textContent = 'Pay with Razorpay';
+            }
+        }
+
+        async function loadHistory() {
+            try {
+                const response = await fetch(`${API_BASE}/payments/history`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayHistory(data.data.payments);
+                    elements.historySection.classList.remove('hidden');
+                } else {
+                    showMessage('Failed to load history: ' + data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Error loading history: ' + error.message, 'error');
+            }
+        }
+
+        function displayHistory(payments) {
+            const historyList = document.getElementById('historyList');
+            
+            if (payments.length === 0) {
+                historyList.innerHTML = '<p>No payments found.</p>';
+                return;
+            }
+
+            historyList.innerHTML = payments.map(payment => `
+                <div class="payment-item">
+                    <strong>Order ID:</strong> ${payment.orderId}<br>
+                    <strong>Amount:</strong> ₹${payment.amount}<br>
+                    <strong>Status:</strong> ${payment.status.toUpperCase()}<br>
+                    <strong>Description:</strong> ${payment.description}<br>
+                    <strong>Date:</strong> ${new Date(payment.createdAt).toLocaleString()}
+                </div>
+            `).join('');
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_BASE}/payments/stats`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayStats(data.data);
+                    elements.statsSection.classList.remove('hidden');
+                } else {
+                    showMessage('Failed to load stats: ' + data.message, 'error');
+                }
+            } catch (error) {
+                showMessage('Error loading stats: ' + error.message, 'error');
+            }
+        }
+
+        function displayStats(stats) {
+            const statsList = document.getElementById('statsList');
+            
+            statsList.innerHTML = `
+                <div class="payment-item">
+                    <h4>Payment Overview</h4>
+                    <strong>Total Payments:</strong> ${stats.totalPayments}<br>
+                    <strong>Total Successful Amount:</strong> ₹${stats.totalSuccessfulAmount}<br>
+                    <br>
+                    <strong>Status Breakdown:</strong><br>
+                    ${stats.statusBreakdown.map(status => 
+                        `&nbsp;&nbsp;• ${status._id.toUpperCase()}: ${status.count} payments (₹${status.totalAmount})`
+                    ).join('<br>')}
+                </div>
+            `;
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            if (authToken) {
+                loadUserProfile();
+            }
+        });
+
+        async function loadUserProfile() {
+            try {
+                const response = await fetch(`${API_BASE}/auth/profile`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    currentUser = data.data.user;
+                    document.getElementById('userName').textContent = currentUser.name;
+                    showAuthenticated();
+                } else {
+                    logout();
+                }
+            } catch (error) {
+                logout();
+            }
+        }
+    </script>
+</body>
+</html> 
